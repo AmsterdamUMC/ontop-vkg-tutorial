@@ -1,7 +1,6 @@
 ---
 title: "Use Case: OMOP Clinical Data"
 authors:
-authors:
   - name: "Rowdy de Groot"
     orcid: "https://orcid.org/0000-0002-1248-1986"
   - name: "Andra Waagmeester"

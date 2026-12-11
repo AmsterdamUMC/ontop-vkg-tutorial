@@ -3,6 +3,7 @@ version: 1
 project:
   title: Building Virtual Knowledge Graphs for Life Sciences with Ontop-VKG
   github: AmsterdamUMC/ontop-vkg-tutorial
+  license: CC-BY-4.0
   authors:
     - name: Carsten Fortmann-Grote
       orcid: 0000-0002-2579-5546
