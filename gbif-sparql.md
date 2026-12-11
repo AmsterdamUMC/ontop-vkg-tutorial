@@ -18,6 +18,16 @@ extract a country-level subset first, then map it with Ontop.
 This chapter uses **Montserrat** (country code `MS`, 55,847 records, 4.9 MB
 in the snapshot of 1 February 2025) as a quick example, and **Suriname**
 (`SR`, 642,309 records, 68 MB) as a more realistic case.
+The two countries were chosen because their extracts are small enough to work
+with on a laptop, and because they matched related subprojects of the authors.
+
+:::{tip}
+Don't want to run the extraction yourself? Both extracts, the mapping from
+this chapter and an RDF export are on Zenodo:
+[10.5281/zenodo.25103374](https://doi.org/10.5281/zenodo.25103374). Download
+the zip, take the Parquet files from its `data/` folder, and continue with
+Step 2.
+:::
 
 ---
 
