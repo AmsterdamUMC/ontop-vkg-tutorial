@@ -15,16 +15,17 @@ Parquet shards. Querying it live on AWS is not practical with Ontop because
 every SPARQL query would trigger a full scan of all shards. Instead, we
 extract a country-level subset first, then map it with Ontop.
 
-This chapter uses **Montserrat** (country code `MS`, ~50k records, ~5 MB)
-as a quick example, and **Suriname** (`SR`, ~500k records, ~65 MB) as a
-more realistic case.
+This chapter uses **Montserrat** (country code `MS`, 55,847 records, 4.9 MB
+in the snapshot of 1 February 2025) as a quick example, and **Suriname**
+(`SR`, 642,309 records, 68 MB) as a more realistic case.
 
 ---
 
 ## Prerequisites
 
 - DuckDB installed (see [Installation](installation.md))
-- Ontop CLI installed and on your PATH
+- Ontop CLI installed and on your PATH, with the DuckDB JDBC driver in its
+  `jdbc/` folder (tested with Ontop 5.4.0 and DuckDB JDBC 1.4.4.0)
 - Internet access (to download from AWS S3)
 
 ---
@@ -119,6 +120,14 @@ echo "[$(date "+%Y-%m-%d %H:%M:%S")] Done! File saved: $PARQUET_FILE"
 This script requires the [AWS CLI](https://aws.amazon.com/cli/) to list
 the S3 bucket contents. No AWS account or credentials are needed —
 GBIF's bucket is public (`--no-sign-request`).
+
+The line `sed -i '' ...` is macOS syntax. On Linux, use `sed -i ...`.
+:::
+
+:::{note}
+Each snapshot folder has a `citation.txt` with the DOI to cite. For the
+snapshot of 1 February 2025 this is
+[10.15468/dl.vz2wug](https://doi.org/10.15468/dl.vz2wug).
 :::
 
 ### Run the extraction
@@ -148,92 +157,142 @@ internet connection and may take several minutes depending on your bandwidth.
 
 ## Step 2 — Create the OBDA mapping
 
-GBIF occurrence records use [Darwin Core](https://dwc.tdwg.org/terms/)
-terminology. The mapping file translates DuckDB columns into Darwin Core
-RDF properties.
+The mapping file translates DuckDB columns into RDF. It uses:
+
+- [Darwin Core](https://dwc.tdwg.org/terms/) terms (`dwc:`) where a Darwin Core
+  term exists;
+- [GBIF terms](https://rs.gbif.org/terms/) (`gbif:`) for fields that only GBIF
+  has, such as `gbifID`, `datasetKey`, `taxonKey`, `species` and `elevation`;
+- `dcterms:license` and `dcterms:rightsHolder` for licence and rights holder;
+- the Wikidata coordinate property `wdt:P625` for a WKT point.
+
+Each occurrence gets its gbif.org page as its IRI, and dataset, publisher, taxon
+and species keys link to their gbif.org pages. Numbers, dates and coordinates are
+typed literals. Licences become Creative Commons IRIs.
+
+Some columns hold lists, for example `recordedby`. Each list gets its own mapping
+with `unnest()`, so every value becomes one triple.
 
 Save this as `gbif-mapping.obda`:
 
 ```
 [PrefixDeclaration]
-ex:  http://example.org/occurrence/
-dwc: http://rs.tdwg.org/dwc/terms/
-geo: http://www.opengis.net/ont/geosparql#
-wdt: http://www.wikidata.org/prop/direct/
+occ:     https://www.gbif.org/occurrence/
+gbifds:  https://www.gbif.org/dataset/
+gbifpub: https://www.gbif.org/publisher/
+gbifsp:  https://www.gbif.org/species/
+ex:      http://example.org/gbif/terms/
+dwc:     http://rs.tdwg.org/dwc/terms/
+gbif:    http://rs.gbif.org/terms/1.0/
+gbifint: http://rs.gbif.org/terms/internal/
+dcterms: http://purl.org/dc/terms/
+geo:     http://www.opengis.net/ont/geosparql#
+wdt:     http://www.wikidata.org/prop/direct/
+xsd:     http://www.w3.org/2001/XMLSchema#
 
 [MappingDeclaration] @collection [[
-mappingId   occurrence_all_fields
-target      <http://example.org/occurrence/{gbifid}> a dwc:Occurrence ;
-              ex:gbifID "{gbifid}" ;
-              dwc:datasetKey "{datasetkey}" ;
+mappingId   occurrence_fields
+target      occ:{gbifid} a dwc:Occurrence ;
+              gbif:gbifID "{gbifid}" ;
+              gbif:datasetKey gbifds:{datasetkey} ;
+              gbifint:publishingOrgKey gbifpub:{publishingorgkey} ;
               dwc:occurrenceID "{occurrenceid}" ;
+              dwc:basisOfRecord "{basisofrecord}" ;
+              dwc:occurrenceStatus "{occurrencestatus}" ;
+              dwc:individualCount "{individualcount}"^^xsd:integer ;
+              dwc:establishmentMeans "{establishmentmeans}" ;
               dwc:kingdom "{kingdom}" ;
               dwc:phylum "{phylum}" ;
               dwc:class "{class}" ;
               dwc:order "{order}" ;
               dwc:family "{family}" ;
               dwc:genus "{genus}" ;
-              dwc:species "{species}" ;
+              gbif:species "{species}" ;
               dwc:infraspecificEpithet "{infraspecificepithet}" ;
               dwc:taxonRank "{taxonrank}" ;
               dwc:scientificName "{scientificname}" ;
-              dwc:verbatimScientificName "{verbatimscientificname}" ;
-              dwc:verbatimScientificNameAuthorship "{verbatimscientificnameauthorship}" ;
+              gbif:verbatimScientificName "{verbatimscientificname}" ;
+              ex:verbatimScientificNameAuthorship "{verbatimscientificnameauthorship}" ;
+              gbif:taxonKey gbifsp:{taxonkey} ;
+              gbif:speciesKey gbifsp:{specieskey} ;
               dwc:countryCode "{countrycode}" ;
-              dwc:locality "{locality}" ;
               dwc:stateProvince "{stateprovince}" ;
-              dwc:occurrenceStatus "{occurrencestatus}" ;
-              dwc:individualCount "{individualcount}" ;
-              dwc:publishingOrgKey "{publishingorgkey}" ;
-              dwc:decimalLatitude "{decimallatitude}" ;
-              dwc:decimalLongitude "{decimallongitude}" ;
-              dwc:coordinateUncertaintyInMeters "{coordinateuncertaintyinmeters}" ;
-              dwc:coordinatePrecision "{coordinateprecision}" ;
-              dwc:elevation "{elevation}" ;
-              dwc:elevationAccuracy "{elevationaccuracy}" ;
-              dwc:depth "{depth}" ;
-              dwc:depthAccuracy "{depthaccuracy}" ;
-              dwc:eventDate "{eventdate}" ;
-              dwc:day "{day}" ;
-              dwc:month "{month}" ;
-              dwc:year "{year}" ;
-              dwc:taxonKey "{taxonkey}" ;
-              dwc:speciesKey "{specieskey}" ;
-              dwc:basisOfRecord "{basisofrecord}" ;
+              dwc:locality "{locality}" ;
+              dwc:decimalLatitude "{decimallatitude}"^^xsd:double ;
+              dwc:decimalLongitude "{decimallongitude}"^^xsd:double ;
+              dwc:coordinateUncertaintyInMeters "{coordinateuncertaintyinmeters}"^^xsd:double ;
+              dwc:coordinatePrecision "{coordinateprecision}"^^xsd:double ;
+              gbif:elevation "{elevation}"^^xsd:double ;
+              gbif:elevationAccuracy "{elevationaccuracy}"^^xsd:double ;
+              gbif:depth "{depth}"^^xsd:double ;
+              gbif:depthAccuracy "{depthaccuracy}"^^xsd:double ;
+              dwc:eventDate "{eventdate}"^^xsd:dateTime ;
+              dwc:day "{day}"^^xsd:integer ;
+              dwc:month "{month}"^^xsd:integer ;
+              dwc:year "{year}"^^xsd:integer ;
+              dwc:dateIdentified "{dateidentified}"^^xsd:dateTime ;
               dwc:institutionCode "{institutioncode}" ;
               dwc:collectionCode "{collectioncode}" ;
               dwc:catalogNumber "{catalognumber}" ;
               dwc:recordNumber "{recordnumber}" ;
-              dwc:identifiedBy "{identifiedby}" ;
-              dwc:dateIdentified "{dateidentified}" ;
-              dwc:license "{license}" ;
-              dwc:rightsHolder "{rightsholder}" ;
-              dwc:recordedBy "{recordedby}" ;
-              dwc:typeStatus "{typestatus}" ;
-              dwc:establishmentMeans "{establishmentmeans}" ;
-              dwc:lastInterpreted "{lastinterpreted}" ;
-              dwc:mediaType "{mediatype}" ;
-              dwc:issue "{issue}" ;
-              wdt:P625 "Point({decimallongitude} {decimallatitude})"^^geo:wktLiteral .
-source      SELECT gbifid, datasetkey, occurrenceid, kingdom, phylum, class,
-              "order", family, genus, species, infraspecificepithet, taxonrank,
-              scientificname, verbatimscientificname,
-              verbatimscientificnameauthorship, countrycode, locality,
-              stateprovince, occurrencestatus, individualcount, publishingorgkey,
+              dcterms:rightsHolder "{rightsholder}" ;
+              gbif:lastInterpreted "{lastinterpreted}"^^xsd:dateTime .
+source      SELECT gbifid, datasetkey, publishingorgkey, occurrenceid, basisofrecord,
+              occurrencestatus, individualcount, establishmentmeans, kingdom, phylum,
+              class, "order", family, genus, species, infraspecificepithet, taxonrank,
+              scientificname, verbatimscientificname, verbatimscientificnameauthorship,
+              taxonkey, specieskey, countrycode, stateprovince, locality,
               decimallatitude, decimallongitude, coordinateuncertaintyinmeters,
-              coordinateprecision, elevation, elevationaccuracy, depth,
-              depthaccuracy, eventdate, day, month, year, taxonkey, specieskey,
-              basisofrecord, institutioncode, collectioncode, catalognumber,
-              recordnumber, identifiedby, dateidentified, license, rightsholder,
-              recordedby, typestatus, establishmentmeans, lastinterpreted,
-              mediatype, issue
+              coordinateprecision, elevation, elevationaccuracy, depth, depthaccuracy,
+              strftime(eventdate, '%Y-%m-%dT%H:%M:%S') AS eventdate, day, month, year,
+              strftime(dateidentified, '%Y-%m-%dT%H:%M:%S') AS dateidentified,
+              institutioncode, collectioncode, catalognumber, recordnumber,
+              rightsholder,
+              strftime(lastinterpreted, '%Y-%m-%dT%H:%M:%S') AS lastinterpreted
             FROM 'occurrence_MS_2025_02.parquet'
+
+mappingId   occurrence_license
+target      occ:{gbifid} dcterms:license <{lic}> .
+source      SELECT gbifid, replace(replace(replace(license, 'CC0_1_0', 'http://creativecommons.org/publicdomain/zero/1.0/legalcode'), 'CC_BY_NC_4_0', 'http://creativecommons.org/licenses/by-nc/4.0/legalcode'), 'CC_BY_4_0', 'http://creativecommons.org/licenses/by/4.0/legalcode') AS lic FROM 'occurrence_MS_2025_02.parquet' WHERE license IS NOT NULL
+
+mappingId   occurrence_coordinates
+target      occ:{gbifid} wdt:P625 "Point({decimallongitude} {decimallatitude})"^^geo:wktLiteral .
+source      SELECT gbifid, decimallongitude, decimallatitude
+            FROM 'occurrence_MS_2025_02.parquet'
+            WHERE decimallatitude IS NOT NULL AND decimallongitude IS NOT NULL
+
+mappingId   occurrence_recordedby
+target      occ:{gbifid} dwc:recordedBy "{v}" .
+source      SELECT gbifid, unnest(recordedby) AS v FROM 'occurrence_MS_2025_02.parquet'
+
+mappingId   occurrence_identifiedby
+target      occ:{gbifid} dwc:identifiedBy "{v}" .
+source      SELECT gbifid, unnest(identifiedby) AS v FROM 'occurrence_MS_2025_02.parquet'
+
+mappingId   occurrence_typestatus
+target      occ:{gbifid} dwc:typeStatus "{v}" .
+source      SELECT gbifid, unnest(typestatus) AS v FROM 'occurrence_MS_2025_02.parquet'
+
+mappingId   occurrence_mediatype
+target      occ:{gbifid} gbif:mediaType "{v}" .
+source      SELECT gbifid, unnest(mediatype) AS v FROM 'occurrence_MS_2025_02.parquet'
+
+mappingId   occurrence_issue
+target      occ:{gbifid} gbif:issue "{v}" .
+source      SELECT gbifid, unnest(issue) AS v FROM 'occurrence_MS_2025_02.parquet'
 ]]
 ```
 
 :::{tip}
-Change the `FROM` clause filename to match your extracted Parquet file
-(e.g. `occurrence_SR_2025_02.parquet` for Suriname).
+The file name `occurrence_MS_2025_02.parquet` occurs in every `FROM` clause.
+To map Suriname, replace all of them, for example with
+`sed 's/occurrence_MS_/occurrence_SR_/' gbif-mapping.obda > gbif-mapping-sr.obda`.
+:::
+
+:::{note}
+Ontop logs `FAILED TO PARSE` for these source queries at startup, because its SQL
+parser does not know DuckDB's `FROM 'file.parquet'` syntax. This is information
+only: Ontop then sends the query to DuckDB as it is.
 :::
 
 ---
@@ -244,7 +303,9 @@ Save this as `gbif.ttl`:
 
 ```turtle
 @prefix dwc: <http://rs.tdwg.org/dwc/terms/> .
-@prefix ex:  <http://example.org/occurrence/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+
+dwc:Occurrence a owl:Class .
 ```
 
 ---
@@ -290,12 +351,13 @@ WHERE {
 ### List species with their taxonomic hierarchy
 
 ```sparql
+PREFIX gbif: <http://rs.gbif.org/terms/1.0/>
 PREFIX dwc: <http://rs.tdwg.org/dwc/terms/>
 
 SELECT ?species ?genus ?family ?order
 WHERE {
   ?occ a dwc:Occurrence ;
-       dwc:species ?species ;
+       gbif:species ?species ;
        dwc:genus ?genus ;
        dwc:family ?family ;
        dwc:order ?order .
@@ -317,16 +379,22 @@ GROUP BY ?institution
 ORDER BY DESC(?count)
 ```
 
-### Occurrences with coordinates (GeoSPARQL)
+### Occurrences with coordinates (Wikidata P625)
+
+The mapping gives coordinates with `wdt:P625` as a WKT literal, the same property
+and literal type that Wikidata uses. This makes it possible to join GBIF records
+with Wikidata items, or with OpenStreetMap geometries on QLever, which are also
+WKT literals.
 
 ```sparql
+PREFIX gbif: <http://rs.gbif.org/terms/1.0/>
 PREFIX dwc: <http://rs.tdwg.org/dwc/terms/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 
 SELECT ?species ?coord
 WHERE {
   ?occ a dwc:Occurrence ;
-       dwc:species ?species ;
+       gbif:species ?species ;
        wdt:P625 ?coord .
 }
 LIMIT 20
@@ -335,13 +403,14 @@ LIMIT 20
 ### Count species per family
 
 ```sparql
+PREFIX gbif: <http://rs.gbif.org/terms/1.0/>
 PREFIX dwc: <http://rs.tdwg.org/dwc/terms/>
 
 SELECT ?family (COUNT(DISTINCT ?species) AS ?speciesCount)
 WHERE {
   ?occ a dwc:Occurrence ;
        dwc:family ?family ;
-       dwc:species ?species .
+       gbif:species ?species .
 }
 GROUP BY ?family
 ORDER BY DESC(?speciesCount)
@@ -370,9 +439,25 @@ works best with local data where repeated SQL access is fast.
 
 :::{tip}
 For the fastest experience, a local Parquet file will always outperform a
-remote S3 copy. Even the full Suriname extract (~65 MB) responds to SPARQL
-queries in milliseconds via Ontop.
+remote S3 copy. On a laptop, the five queries above took 0.1–0.2 s on the
+Montserrat extract and 0.3–1.2 s on the full Suriname extract.
 :::
+
+## Federated queries
+
+An Ontop endpoint does not evaluate `SERVICE` clauses, so it cannot itself send
+part of a query to another endpoint, such as Wikidata. It can be the *target* of a
+federated query: send the query to a SPARQL engine that supports federation, and
+let that engine call the Ontop endpoint with `SERVICE <http://localhost:8082/sparql>`.
+GraphDB is another option: it embeds Ontop for
+[virtual repositories](https://graphdb.ontotext.com/documentation/11.1/virtualization.html)
+and supports federated queries.
+
+## Towards all of GBIF
+
+Country extracts are a proof of concept. For all of GBIF, a materialized graph
+in a triple store is more suitable than a virtual one. A preview of a GBIF
+SPARQL endpoint on QLever is available at <https://ui.qlever.dev/gbif>.
 
 ---
 
@@ -387,6 +472,6 @@ Like the OMOP use case, GBIF follows the same three-artifact VKG pattern:
 | `.obda` | `solar_system.obda` | `gbif-mapping.obda` |
 | `.ttl` | `solar_system.ttl` | `gbif.ttl` |
 
-The GBIF mapping uses [Darwin Core](https://dwc.tdwg.org/terms/) vocabulary
-instead of a custom ontology, demonstrating how Ontop can map to established
-community standards.
+The GBIF mapping uses the [Darwin Core](https://dwc.tdwg.org/terms/) and
+[GBIF](https://rs.gbif.org/terms/) vocabularies instead of a custom ontology,
+demonstrating how Ontop can map to established community standards.
