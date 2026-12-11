@@ -78,11 +78,11 @@ target         ex:person/{person_id} a omop:Person .
 source         SELECT person_id FROM read_parquet('person.parquet')
 
 mappingId      person_gender
-target         ex:person/{person_id} omop:hasGenderConcept ex:concept/{gender_concept_id} .
+target         ex:person/{person_id} omop:has_gender ex:concept/{gender_concept_id} .
 source         SELECT person_id, gender_concept_id FROM read_parquet('person.parquet')
 
 mappingId      person_birth
-target         ex:person/{person_id} omop:yearOfBirth "{year_of_birth}"^^xsd:gYear .
+target         ex:person/{person_id} omop:year_of_birth "{year_of_birth}"^^xsd:integer .
 source         SELECT person_id, year_of_birth FROM read_parquet('person.parquet')
 ```
 
@@ -132,7 +132,7 @@ SPARQL workbench.
 ### Count all persons
 
 ```sparql
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 
 SELECT (COUNT(?p) AS ?count)
 WHERE {
@@ -144,13 +144,13 @@ WHERE {
 
 ```sparql
 PREFIX ex:   <http://example.org/omop/>
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 
 SELECT ?person ?genderConcept ?birthYear
 WHERE {
   ?person a omop:Person .
-  OPTIONAL { ?person omop:hasGenderConcept ?genderConcept . }
-  OPTIONAL { ?person omop:yearOfBirth ?birthYear . }
+  OPTIONAL { ?person omop:has_gender ?genderConcept . }
+  OPTIONAL { ?person omop:year_of_birth ?birthYear . }
 }
 LIMIT 20
 ```
@@ -158,12 +158,12 @@ LIMIT 20
 ### Count conditions per person
 
 ```sparql
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 
 SELECT ?person (COUNT(?condition) AS ?conditionCount)
 WHERE {
   ?condition a omop:ConditionOccurrence .
-  ?condition omop:person ?person .
+  ?person omop:has_condition_occurrence ?condition .
 }
 GROUP BY ?person
 ORDER BY DESC(?conditionCount)
@@ -174,24 +174,27 @@ LIMIT 20
 
 ```sparql
 PREFIX ex:   <http://example.org/omop/>
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 
 SELECT ?type ?fact
 WHERE {
   {
     ?fact a omop:VisitOccurrence .
+    <http://example.org/omop/person/1> omop:has_visit_occurrence ?fact .
     BIND("Visit" AS ?type)
   } UNION {
     ?fact a omop:ConditionOccurrence .
+    <http://example.org/omop/person/1> omop:has_condition_occurrence ?fact .
     BIND("Condition" AS ?type)
   } UNION {
     ?fact a omop:DrugExposure .
+    <http://example.org/omop/person/1> omop:has_drug_exposure ?fact .
     BIND("Drug" AS ?type)
   } UNION {
     ?fact a omop:Measurement .
+    <http://example.org/omop/person/1> omop:has_measurement ?fact .
     BIND("Measurement" AS ?type)
   }
-  ?fact omop:person ex:person/1 .
 }
 ORDER BY ?type
 ```

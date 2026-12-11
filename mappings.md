@@ -39,7 +39,7 @@ The mapping file declares the following prefixes:
 
 ```
 ex:    http://example.org/omop/
-omop:  http://www.ohdsi.org/omop#
+omop:  https://w3id.org/omop/ontology/
 rdf:   http://www.w3.org/1999/02/22-rdf-syntax-ns#
 rdfs:  http://www.w3.org/2000/01/rdf-schema#
 owl:   http://www.w3.org/2002/07/owl#
@@ -47,7 +47,18 @@ xsd:   http://www.w3.org/2001/XMLSchema#
 ```
 
 - `ex:` — base IRI for all OMOP instance identifiers (e.g. `ex:person/1`)
-- `omop:` — OMOP CDM ontology terms (classes and properties)
+- `omop:` — OMOP CDM ontology terms (classes and properties) from
+  [omop-cdm-owl](https://github.com/vemonet/omop-cdm-owl), the ontology in
+  `ontology/OMOP.ttl`
+
+Because the mappings use the ontology's own terms, Ontop can reason with it.
+For example, a query for `omop:BasePerson` or `omop:Occurrence` also returns
+persons or visits, conditions, drug exposures and measurements.
+
+In this ontology, links go **from the person to the clinical event**
+(`omop:has_visit_occurrence`, `omop:has_condition_occurrence`,
+`omop:has_drug_exposure`, `omop:has_measurement`), and every event links to
+its OMOP concept with `omop:has_concept`.
 
 ---
 
@@ -61,11 +72,11 @@ target         ex:person/{person_id} a omop:Person .
 source         SELECT person_id FROM read_parquet('person.parquet')
 
 mappingId      person_gender
-target         ex:person/{person_id} omop:hasGenderConcept ex:concept/{gender_concept_id} .
+target         ex:person/{person_id} omop:has_gender ex:concept/{gender_concept_id} .
 source         SELECT person_id, gender_concept_id FROM read_parquet('person.parquet')
 
 mappingId      person_birth
-target         ex:person/{person_id} omop:yearOfBirth "{year_of_birth}"^^xsd:gYear .
+target         ex:person/{person_id} omop:year_of_birth "{year_of_birth}"^^xsd:integer .
 source         SELECT person_id, year_of_birth FROM read_parquet('person.parquet')
 ```
 
@@ -82,11 +93,11 @@ target         ex:visit/{visit_occurrence_id} a omop:VisitOccurrence .
 source         SELECT visit_occurrence_id FROM read_parquet('visit_occurrence.parquet')
 
 mappingId      visit_person
-target         ex:visit/{visit_occurrence_id} omop:person ex:person/{person_id} .
+target         ex:person/{person_id} omop:has_visit_occurrence ex:visit/{visit_occurrence_id} .
 source         SELECT visit_occurrence_id, person_id FROM read_parquet('visit_occurrence.parquet')
 
 mappingId      visit_type
-target         ex:visit/{visit_occurrence_id} omop:visitConcept ex:concept/{visit_concept_id} .
+target         ex:visit/{visit_occurrence_id} omop:has_concept ex:concept/{visit_concept_id} .
 source         SELECT visit_occurrence_id, visit_concept_id FROM read_parquet('visit_occurrence.parquet')
 ```
 
@@ -100,11 +111,11 @@ target         ex:condition/{condition_occurrence_id} a omop:ConditionOccurrence
 source         SELECT condition_occurrence_id FROM read_parquet('condition_occurrence.parquet')
 
 mappingId      condition_person
-target         ex:condition/{condition_occurrence_id} omop:person ex:person/{person_id} .
+target         ex:person/{person_id} omop:has_condition_occurrence ex:condition/{condition_occurrence_id} .
 source         SELECT condition_occurrence_id, person_id FROM read_parquet('condition_occurrence.parquet')
 
 mappingId      condition_concept
-target         ex:condition/{condition_occurrence_id} omop:conditionConcept ex:concept/{condition_concept_id} .
+target         ex:condition/{condition_occurrence_id} omop:has_concept ex:concept/{condition_concept_id} .
 source         SELECT condition_occurrence_id, condition_concept_id FROM read_parquet('condition_occurrence.parquet')
 ```
 
@@ -118,11 +129,11 @@ target         ex:drug/{drug_exposure_id} a omop:DrugExposure .
 source         SELECT drug_exposure_id FROM read_parquet('drug_exposure.parquet')
 
 mappingId      drug_person
-target         ex:drug/{drug_exposure_id} omop:person ex:person/{person_id} .
+target         ex:person/{person_id} omop:has_drug_exposure ex:drug/{drug_exposure_id} .
 source         SELECT drug_exposure_id, person_id FROM read_parquet('drug_exposure.parquet')
 
 mappingId      drug_concept
-target         ex:drug/{drug_exposure_id} omop:drugConcept ex:concept/{drug_concept_id} .
+target         ex:drug/{drug_exposure_id} omop:has_concept ex:concept/{drug_concept_id} .
 source         SELECT drug_exposure_id, drug_concept_id FROM read_parquet('drug_exposure.parquet')
 ```
 
@@ -136,11 +147,11 @@ target         ex:measurement/{measurement_id} a omop:Measurement .
 source         SELECT measurement_id FROM read_parquet('measurement.parquet')
 
 mappingId      measurement_person
-target         ex:measurement/{measurement_id} omop:person ex:person/{person_id} .
+target         ex:person/{person_id} omop:has_measurement ex:measurement/{measurement_id} .
 source         SELECT measurement_id, person_id FROM read_parquet('measurement.parquet')
 
 mappingId      measurement_concept
-target         ex:measurement/{measurement_id} omop:measurementConcept ex:concept/{measurement_concept_id} .
+target         ex:measurement/{measurement_id} omop:has_concept ex:concept/{measurement_concept_id} .
 source         SELECT measurement_id, measurement_concept_id FROM read_parquet('measurement.parquet')
 ```
 
