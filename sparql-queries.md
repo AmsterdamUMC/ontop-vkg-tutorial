@@ -19,7 +19,7 @@ All queries use these prefixes:
 
 ```sparql
 PREFIX ex:   <http://example.org/omop/>
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>
 ```
 
@@ -31,7 +31,7 @@ A basic connectivity test. If this returns a positive number, the endpoint
 is working correctly.
 
 ```sparql
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 
 SELECT (COUNT(?p) AS ?count)
 WHERE {
@@ -45,14 +45,14 @@ WHERE {
 
 ```sparql
 PREFIX ex:   <http://example.org/omop/>
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>
 
 SELECT ?person ?genderConcept ?birthYear
 WHERE {
   ?person a omop:Person .
-  OPTIONAL { ?person omop:hasGenderConcept ?genderConcept . }
-  OPTIONAL { ?person omop:yearOfBirth ?birthYear . }
+  OPTIONAL { ?person omop:has_gender ?genderConcept . }
+  OPTIONAL { ?person omop:year_of_birth ?birthYear . }
 }
 LIMIT 20
 ```
@@ -63,12 +63,12 @@ LIMIT 20
 
 ```sparql
 PREFIX ex:   <http://example.org/omop/>
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 
 SELECT ?person ?visit
 WHERE {
   ?visit a omop:VisitOccurrence .
-  ?visit omop:person ?person .
+  ?person omop:has_visit_occurrence ?visit .
 }
 LIMIT 20
 ```
@@ -79,13 +79,13 @@ LIMIT 20
 
 ```sparql
 PREFIX ex:   <http://example.org/omop/>
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 
 SELECT ?person ?visit ?visitConcept
 WHERE {
   ?visit a omop:VisitOccurrence .
-  ?visit omop:person ?person .
-  OPTIONAL { ?visit omop:visitConcept ?visitConcept . }
+  ?person omop:has_visit_occurrence ?visit .
+  OPTIONAL { ?visit omop:has_concept ?visitConcept . }
 }
 LIMIT 20
 ```
@@ -96,12 +96,12 @@ LIMIT 20
 
 ```sparql
 PREFIX ex:   <http://example.org/omop/>
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 
 SELECT ?condition ?concept
 WHERE {
   ?condition a omop:ConditionOccurrence .
-  ?condition omop:conditionConcept ?concept .
+  ?condition omop:has_concept ?concept .
 }
 LIMIT 20
 ```
@@ -111,12 +111,12 @@ LIMIT 20
 ## Query 6 — Count conditions per person
 
 ```sparql
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 
 SELECT ?person (COUNT(?condition) AS ?conditionCount)
 WHERE {
   ?condition a omop:ConditionOccurrence .
-  ?condition omop:person ?person .
+  ?person omop:has_condition_occurrence ?condition .
 }
 GROUP BY ?person
 ORDER BY DESC(?conditionCount)
@@ -127,17 +127,17 @@ LIMIT 20
 
 ## Query 7 — Drug exposures for a specific person
 
-Replace `ex:person/1` with the IRI of the person you want to inspect.
+Replace `<http://example.org/omop/person/1>` with the IRI of the person you want to inspect. (A prefixed name such as `ex:person/1` is not valid SPARQL, because it contains a `/`.)
 
 ```sparql
 PREFIX ex:   <http://example.org/omop/>
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 
 SELECT ?drug ?drugConcept
 WHERE {
   ?drug a omop:DrugExposure .
-  ?drug omop:person ex:person/1 .
-  OPTIONAL { ?drug omop:drugConcept ?drugConcept . }
+  <http://example.org/omop/person/1> omop:has_drug_exposure ?drug .
+  OPTIONAL { ?drug omop:has_concept ?drugConcept . }
 }
 ```
 
@@ -146,13 +146,13 @@ WHERE {
 ## Query 8 — Measurements per person
 
 ```sparql
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 
 SELECT ?person ?measurement ?measurementConcept
 WHERE {
   ?measurement a omop:Measurement .
-  ?measurement omop:person ?person .
-  OPTIONAL { ?measurement omop:measurementConcept ?measurementConcept . }
+  ?person omop:has_measurement ?measurement .
+  OPTIONAL { ?measurement omop:has_concept ?measurementConcept . }
 }
 LIMIT 20
 ```
@@ -165,24 +165,27 @@ A federated overview of all clinical data for a single patient:
 
 ```sparql
 PREFIX ex:   <http://example.org/omop/>
-PREFIX omop: <http://www.ohdsi.org/omop#>
+PREFIX omop: <https://w3id.org/omop/ontology/>
 
 SELECT ?type ?fact
 WHERE {
   {
     ?fact a omop:VisitOccurrence .
+    <http://example.org/omop/person/1> omop:has_visit_occurrence ?fact .
     BIND("Visit" AS ?type)
   } UNION {
     ?fact a omop:ConditionOccurrence .
+    <http://example.org/omop/person/1> omop:has_condition_occurrence ?fact .
     BIND("Condition" AS ?type)
   } UNION {
     ?fact a omop:DrugExposure .
+    <http://example.org/omop/person/1> omop:has_drug_exposure ?fact .
     BIND("Drug" AS ?type)
   } UNION {
     ?fact a omop:Measurement .
+    <http://example.org/omop/person/1> omop:has_measurement ?fact .
     BIND("Measurement" AS ?type)
   }
-  ?fact omop:person ex:person/1 .
 }
 ORDER BY ?type
 ```
@@ -194,5 +197,5 @@ ORDER BY ?type
 :::{tip}
 - Use `LIMIT` to avoid large result sets during exploration
 - The Ontop SPARQL workbench at `http://localhost:8081` has auto-completion
-- SPARQL property paths (`omop:person/omop:hasGenderConcept`) can traverse multiple hops
+- SPARQL property paths (`^omop:has_drug_exposure/omop:has_gender` goes from a drug exposure to the gender of its person) can traverse multiple hops
 :::

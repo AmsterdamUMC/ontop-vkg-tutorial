@@ -58,7 +58,7 @@ Open **SPARQL** in the left sidebar and run a test query:
 
 ```sparql
 SELECT (COUNT(?p) AS ?count)
-WHERE { ?p a <http://www.ohdsi.org/omop#Person> }
+WHERE { ?p a <https://w3id.org/omop/ontology/Person> }
 ```
 
 If a positive number is returned, the setup is working correctly.
